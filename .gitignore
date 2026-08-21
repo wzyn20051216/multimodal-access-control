@@ -1,0 +1,51 @@
+# --- Build artifacts ---
+build/
+*.o
+*.crf
+*.axf
+*.map
+*.dep
+*.d
+*.lst
+*.htm
+*.sct
+*.lnp
+*.uvguix.*
+
+# Keil project output
+MDK-ARM/liu/
+MDK-ARM/build.log
+
+# ESP-IDF
+esp32_gateway_new/build/
+esp32_gateway_new/sdkconfig
+esp32_gateway_new/sdkconfig.old
+esp32_gateway_new/managed_components/
+*.bin
+*.elf
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+dist/
+
+# Databases (user data)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# Logs & temp
+*.log
+_gh_*.log
+_gh_*.txt

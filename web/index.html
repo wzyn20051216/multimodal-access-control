@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>智能门禁系统 - 远程控制</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <!-- 标题栏 -->
+        <header class="header">
+            <h1>🏠 智能门禁系统</h1>
+            <div class="status-badge" id="connectionStatus">
+                <span class="status-dot offline"></span>
+                <span>未连接</span>
+            </div>
+        </header>
+
+        <!-- 连接设置 -->
+        <section class="card">
+            <h2>🔗 连接设置</h2>
+            <div class="input-group">
+                <label for="esp32Host">ESP32 IP地址:</label>
+                <input type="text" id="esp32Host" value="192.168.1.100" placeholder="例如: 192.168.1.100">
+            </div>
+            <div class="input-group">
+                <label for="esp32Port">端口:</label>
+                <input type="number" id="esp32Port" value="8080" placeholder="例如: 8080">
+            </div>
+            <button class="btn btn-primary" id="connectBtn" onclick="toggleConnection()">
+                <span id="connectBtnText">连接</span>
+            </button>
+        </section>
+
+        <!-- 主控制面板 -->
+        <section class="card">
+            <h2>🎛️ 远程控制</h2>
+            
+            <!-- 开门按钮 -->
+            <button class="btn btn-success btn-large" id="unlockBtn" onclick="sendCommand('UNLOCK')" disabled>
+                <div class="btn-icon">🔓</div>
+                <div class="btn-text">
+                    <div class="btn-title">开门</div>
+                    <div class="btn-subtitle">远程开门授权</div>
+                </div>
+            </button>
+
+            <!-- 紧急锁定按钮 -->
+            <button class="btn btn-danger btn-large" id="lockBtn" onclick="sendCommand('LOCK')" disabled>
+                <div class="btn-icon">🔒</div>
+                <div class="btn-text">
+                    <div class="btn-title">紧急锁定</div>
+                    <div class="btn-subtitle">禁止所有认证方式</div>
+                </div>
+            </button>
+        </section>
+
+        <!-- 系统管理 -->
+        <section class="card">
+            <h2>⚙️ 系统管理</h2>
+            
+            <button class="btn btn-secondary" onclick="sendCommand('RESET_FUSION')" id="resetBtn" disabled>
+                <span>🔄</span> 重置融合引擎
+            </button>
+
+            <button class="btn btn-secondary" onclick="sendCommand('SYNC_TIME')" id="syncBtn" disabled>
+                <span>⏰</span> 同步时间
+            </button>
+
+            <div class="param-group">
+                <h3>融合参数设置</h3>
+                <div class="input-group">
+                    <label for="fusionThreshold">授权阈值 (0.0 - 1.0):</label>
+                    <input type="number" id="fusionThreshold" min="0" max="1" step="0.05" value="0.45">
+                </div>
+                <button class="btn btn-secondary" onclick="setFusionParam()" id="setParamBtn" disabled>
+                    应用参数
+                </button>
+            </div>
+        </section>
+
+        <!-- 实时状态 -->
+        <section class="card">
+            <h2>📊 实时状态</h2>
+            <div class="status-panel" id="statusPanel">
+                <div class="status-item">
+                    <span class="status-label">心跳状态:</span>
+                    <span class="status-value" id="heartbeatStatus">等待连接...</span>
+                </div>
+                <div class="status-item">
+                    <span class="status-label">最后响应:</span>
+                    <span class="status-value" id="lastResponse">--</span>
+                </div>
+            </div>
+        </section>
+
+        <!-- 日志面板 -->
+        <section class="card">
+            <h2>📝 操作日志</h2>
+            <div class="log-panel" id="logPanel">
+                <div class="log-item info">
+                    <span class="log-time">[系统]</span>
+                    <span class="log-msg">等待连接...</span>
+                </div>
+            </div>
+            <button class="btn btn-secondary btn-small" onclick="clearLog()">清空日志</button>
+        </section>
+
+        <!-- 版权信息 -->
+        <footer class="footer">
+            <p>智能门禁系统 v1.0 | 多模态生物识别融合决策</p>
+            <p class="small">STM32 + ESP32-S3 + PyQt5</p>
+        </footer>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
+

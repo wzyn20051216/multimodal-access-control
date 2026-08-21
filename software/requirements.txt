@@ -1,0 +1,24 @@
+# Door Access System - Python Dependencies
+
+# GUI Framework
+PyQt5==5.15.9
+
+# Network Communication
+requests==2.31.0
+
+# Data Processing
+pandas==2.0.3
+numpy==1.24.3
+
+# Database (sqlite3 is built-in)
+
+# Charts and Graphs
+matplotlib==3.7.2
+pyqtgraph==0.13.3
+
+# Date and Time
+python-dateutil==2.8.2
+
+# Optional: Aliyun SDK (for future cloud integration)
+# aliyun-python-sdk-core==2.13.36
+# aliyun-python-sdk-iot==8.48.0

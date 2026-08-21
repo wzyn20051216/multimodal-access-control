@@ -1,0 +1,1163 @@
+<!doctype html>
+<html lang="zh">
+
+<head>
+  <meta charset="utf-8">
+  <title>XBM 转换器 (单帧 + GIF 批量 → 单一 .h)</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <style>
+    /* Reset & Base */
+    :root {
+      --bg-color: #0b0d13;
+      --text-main: #e0e6ed;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --panel-bg: rgba(30, 41, 59, 0.4);
+      --border-color: rgba(148, 163, 184, 0.2);
+      --input-bg: rgba(15, 23, 42, 0.6);
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      color: var(--text-main);
+      background-color: var(--bg-color);
+      overflow-x: hidden;
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* Particle Canvas */
+    #particle-bg {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: -1;
+      pointer-events: none;
+      /* Let clicks pass through */
+    }
+
+    /* Layout Container */
+    .container {
+      max-width: 1200px;
+      margin: 40px auto;
+      padding: 24px;
+      background: rgba(255, 255, 255, 0.03);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+    }
+
+    h1 {
+      font-size: 24px;
+      margin: 0 0 20px;
+      font-weight: 300;
+      letter-spacing: 1px;
+      color: #fff;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.5);
+    }
+
+    /* Form Elements */
+    fieldset {
+      border: 1px solid var(--border-color);
+      background: var(--panel-bg);
+      border-radius: 8px;
+      padding: 16px;
+      margin-bottom: 20px;
+    }
+
+    legend {
+      padding: 0 8px;
+      color: var(--accent);
+      font-weight: 600;
+      font-size: 14px;
+    }
+
+    label {
+      display: inline-flex;
+      align-items: center;
+      margin: 8px 16px 8px 0;
+      font-size: 14px;
+      color: var(--text-muted);
+      cursor: pointer;
+    }
+
+    label:hover {
+      color: var(--text-main);
+    }
+
+    input[type="text"],
+    input[type="number"],
+    select,
+    textarea {
+      background: var(--input-bg);
+      border: 1px solid var(--border-color);
+      color: #fff;
+      padding: 6px 10px;
+      border-radius: 4px;
+      font-family: inherit;
+      transition: all 0.2s;
+    }
+
+    input[type="number"] {
+      width: 80px;
+    }
+
+    input[type="text"] {
+      width: 220px;
+    }
+
+    textarea {
+      width: 100%;
+      height: 220px;
+      font-family: "JetBrains Mono", "Fira Code", ui-monospace, monospace;
+      font-size: 12px;
+      line-height: 1.5;
+      resize: vertical;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+    }
+
+    /* Buttons */
+    button {
+      padding: 8px 16px;
+      margin-right: 8px;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid var(--accent);
+      color: var(--accent);
+      border-radius: 4px;
+      cursor: pointer;
+      transition: all 0.2s;
+      font-weight: 500;
+    }
+
+    button:hover:not(:disabled) {
+      background: var(--accent);
+      color: #000;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+      border-color: #444;
+      color: #666;
+      background: transparent;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: flex;
+      gap: 12px;
+      margin-bottom: 20px;
+      border-bottom: 1px solid var(--border-color);
+      padding-bottom: 12px;
+    }
+
+    .tabs button {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      color: var(--text-muted);
+      border-radius: 0;
+      padding: 8px 12px;
+      margin: 0;
+      font-size: 16px;
+    }
+
+    .tabs button:hover {
+      color: var(--text-main);
+      background: transparent;
+      box-shadow: none;
+    }
+
+    .tabs button.active {
+      color: var(--accent);
+      border-bottom-color: var(--accent);
+      background: transparent;
+    }
+
+    /* Layout Utils */
+    .row {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+
+    .col {
+      flex: 1 1 340px;
+      min-width: 320px;
+    }
+
+    .ctrl-line {
+      margin: 10px 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Canvas & Preview */
+    canvas {
+      background: #1e1e1e;
+      /* Dark checkerboard fallback */
+      background-image:
+        linear-gradient(45deg, #2a2a2a 25%, transparent 25%),
+        linear-gradient(-45deg, #2a2a2a 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #2a2a2a 75%),
+        linear-gradient(-45deg, transparent 75%, #2a2a2a 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+      border: 1px solid var(--border-color);
+      image-rendering: pixelated;
+      max-width: 100%;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .thumbs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      max-height: 180px;
+      overflow: auto;
+      border: 1px solid var(--border-color);
+      padding: 8px;
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 4px;
+    }
+
+    .thumbs canvas {
+      border: 1px solid #444;
+      background: #111;
+    }
+
+    /* Misc */
+    .hint {
+      color: #64748b;
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    small.mono {
+      font-family: "JetBrains Mono", monospace;
+      color: var(--accent);
+    }
+
+    h3 {
+      font-size: 16px;
+      color: var(--text-main);
+      margin-top: 0;
+      border-left: 3px solid var(--accent);
+      padding-left: 8px;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: rgba(0, 0, 0, 0.1);
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 4px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* Panel Switching */
+    .panel {
+      display: none;
+      animation: fadeIn 0.3s ease-in-out;
+    }
+
+    .panel.active {
+      display: block;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(5px);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <canvas id="particle-bg"></canvas>
+  <div class="container">
+    <h1>XBM 转换器 <small style="font-size:0.6em; opacity:0.7">（适配 u8g2_DrawXBM）</small></h1>
+    <div class="tabs">
+      <button id="tab-single" class="active">单帧图片</button>
+      <button id="tab-gif">GIF 动图 → 单一 .h（全部帧）</button>
+    </div>
+    <!-- 单帧面板（原功能保留） -->
+    <div id="panel-single" class="panel active">
+      <fieldset>
+        <legend>输入</legend>
+        <label>选择图片 <input type="file" id="file" accept="image/*"></label>
+        <label>名称 <input type="text" id="name" placeholder="MY_LOGO"></label>
+        <div class="hint">会生成：NAME_W / NAME_H / NAME_bits 三个符号</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>参数</legend>
+        <div class="row">
+          <div class="col">
+            <div class="ctrl-line">
+              <label>宽(px) <input type="number" id="width" min="1" placeholder="如 64"></label>
+              <label>高(px) <input type="number" id="height" min="1" placeholder="如 32"></label>
+              <label><input type="checkbox" id="keepAspect"> 保持比例（仅填一边）</label>
+            </div>
+            <div class="ctrl-line">
+              <label>采样
+                <select id="resample">
+                  <option value="nearest">Nearest（图标/像素风）</option>
+                  <option value="high">High（照片/平滑）</option>
+                </select>
+              </label>
+              <label>抖动
+                <select id="dither">
+                  <option value="none">无（阈值）</option>
+                  <option value="floyd">Floyd–Steinberg</option>
+                </select>
+              </label>
+              <label>阈值 <input type="range" id="threshold" min="0" max="255" value="140"> <span
+                  id="thVal">140</span></label>
+              <label><input type="checkbox" id="invert"> 反色</label>
+            </div>
+            <div class="ctrl-line">
+              <label>亮度 <input type="range" id="bright" min="-100" max="100" value="0"></label>
+              <label>对比度 <input type="range" id="contrast" min="-100" max="100" value="0"></label>
+              <label>伽马 <input type="range" id="gamma" min="10" max="300" value="100"></label>
+              <label><input type="checkbox" id="lineart"> 线稿模式</label>
+            </div>
+            <div class="ctrl-line">
+              <label><input type="checkbox" id="bgBlack"> 预览黑底</label>
+              <label><input type="checkbox" id="grid"> 像素网格</label>
+            </div>
+          </div>
+          <div class="col">
+            <button id="gen">生成 / 预览</button>
+            <button id="download" disabled>下载单帧头文件</button>
+            <div class="hint">XBM：逐行、LSB-first。u8g2_DrawXBM 直接可用。</div>
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="row">
+        <div class="col">
+          <h3>预览</h3>
+          <canvas id="preview" width="128" height="64"></canvas>
+          <div><small class="mono" id="info"></small></div>
+        </div>
+        <div class="col">
+          <h3>生成的 C 头文件内容</h3>
+          <textarea id="output" readonly></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- GIF 动图面板 -->
+    <div id="panel-gif" class="panel">
+      <fieldset>
+        <legend>GIF 输入与帧控制</legend>
+        <label>选择 GIF <input type="file" id="gifFile" accept="image/gif"></label>
+        <label>名称 <input type="text" id="gifName" placeholder="MY_ANIM"></label>
+        <div class="ctrl-line">
+          <label>宽(px) <input type="number" id="gifW" min="1" placeholder="如 64"></label>
+          <label>高(px) <input type="number" id="gifH" min="1" placeholder="如 32"></label>
+          <label><input type="checkbox" id="gifKeepAspect"> 保持比例</label>
+        </div>
+        <div class="ctrl-line">
+          <label>起始帧 <input type="number" id="startFrame" value="0" min="0"></label>
+          <label>结束帧 <input type="number" id="endFrame" value="-1" min="-1"></label>
+          <label>步长 <input type="number" id="stepFrame" value="1" min="1"></label>
+          <label>目标 FPS <input type="number" id="targetFPS" value="10" min="1" max="30"></label>
+        </div>
+        <div class="ctrl-line">
+          <label>采样
+            <select id="gifResample">
+              <option value="nearest">Nearest（图标/像素风）</option>
+              <option value="high">High（照片/平滑）</option>
+            </select>
+          </label>
+          <label>抖动
+            <span>
+              <label><input type="radio" name="gifDither" id="gifDitherNone" value="none" checked> 无（阈值）</label>
+              <label><input type="radio" name="gifDither" id="gifDitherFloyd" value="floyd"> Floyd–Steinberg</label>
+            </span>
+          </label>
+          <label>阈值 <input type="number" id="gifThreshold" min="0" max="255" value="140" step="1"> <span
+              id="gifThVal">140</span></label>
+          <label><input type="checkbox" id="gifInvert"> 反色</label>
+          <label><input type="checkbox" id="gifLineart"> 线稿模式</label>
+        </div>
+        <div class="ctrl-line">
+          <label>亮度 <input type="number" id="gifBright" min="-100" max="100" value="0" step="1"></label>
+          <label>对比度 <input type="number" id="gifContrast" min="-100" max="100" value="0" step="1"></label>
+          <label>伽马 <input type="number" id="gifGamma" min="10" max="300" value="100" step="1"></label>
+          <label><input type="checkbox" id="gifBgBlack"> 预览黑底</label>
+          <label><input type="checkbox" id="gifGrid"> 像素网格</label>
+        </div>
+        <div class="ctrl-line">
+          <button id="gifExtract">解析 / 预览帧</button>
+          <button id="gifExport" disabled>导出单一 .h（包含全部帧）</button>
+          <button id="gifResetFrame" disabled>重置当前帧参数</button>
+          <button id="gifApplyToAll" disabled>将当前帧参数应用到全部帧</button>
+          <span class="hint" id="gifStats"></span>
+        </div>
+      </fieldset>
+
+      <div class="row">
+        <div class="col">
+          <h3>帧预览</h3>
+          <div class="thumbs" id="gifThumbs"></div>
+          <div class="hint">提示：如果浏览器不支持 ImageDecoder，建议先用工具把 GIF 拆帧为多张图片，再用“单帧”功能批处理。</div>
+        </div>
+        <div class="col">
+          <h3>当前帧预览</h3>
+          <canvas id="gifCanvas" width="128" height="64"></canvas>
+          <div><small class="mono" id="gifInfo"></small></div>
+          <h3>导出预览（片段）</h3>
+          <textarea id="gifOutput" readonly></textarea>
+        </div>
+      </div>
+    </div>
+
+  </div> <!-- End container -->
+  <script>
+    /* ========= 公共工具 ========= */
+    const $ = sel => document.querySelector(sel);
+    const byId = id => document.getElementById(id);
+
+    /* 选项记忆 */
+    function saveOpt(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { } }
+    function loadOpt(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+
+    /* Tabs */
+    const tabSingle = byId('tab-single'), tabGif = byId('tab-gif');
+    const panelSingle = byId('panel-single'), panelGif = byId('panel-gif');
+    tabSingle.onclick = () => { tabSingle.classList.add('active'); tabGif.classList.remove('active'); panelSingle.classList.add('active'); panelGif.classList.remove('active'); }
+    tabGif.onclick = () => { tabGif.classList.add('active'); tabSingle.classList.remove('active'); panelGif.classList.add('active'); panelSingle.classList.remove('active'); }
+
+    /* 亮度/对比度/伽马 & 线稿（简单实现） */
+    function applyBCGAndLineart(ctx, w, h, opt) {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      const d = imgData.data;
+      // 亮度/对比度
+      const b = (opt.bright || 0) | 0; // -100..100
+      const c = (opt.contrast || 0) | 0; // -100..100; 转为系数
+      const gamma = (opt.gamma || 100) / 100; // 0.1..3.0
+      const cFactor = (259 * (c + 255)) / (255 * (259 - c)); // 经典对比度公式
+
+      for (let i = 0; i < d.length; i += 4) {
+        let r = d[i], g = d[i + 1], bgr = d[i + 2];
+        // brightness
+        r += b; g += b; bgr += b;
+        // contrast
+        r = cFactor * (r - 128) + 128;
+        g = cFactor * (g - 128) + 128;
+        bgr = cFactor * (bgr - 128) + 128;
+        // gamma
+        r = 255 * Math.pow(Math.max(0, Math.min(255, r)) / 255, 1 / gamma);
+        g = 255 * Math.pow(Math.max(0, Math.min(255, g)) / 255, 1 / gamma);
+        bgr = 255 * Math.pow(Math.max(0, Math.min(255, bgr)) / 255, 1 / gamma);
+        d[i] = r; d[i + 1] = g; d[i + 2] = bgr;
+      }
+      ctx.putImageData(imgData, 0, 0);
+
+      if (opt.lineart) {
+        // 简单边缘增强：Sobel + 二值（快速实现）
+        const gray = ctx.getImageData(0, 0, w, h);
+        const gd = gray.data;
+        const g1 = new Uint8ClampedArray(w * h);
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const idx = (y * w + x) * 4;
+            const Y = (gd[idx] * 299 + gd[idx + 1] * 587 + gd[idx + 2] * 114 + 500) / 1000 | 0;
+            g1[y * w + x] = Y;
+          }
+        }
+        const out = new Uint8ClampedArray(w * h);
+        const kx = [-1, 0, 1, -2, 0, 2, -1, 0, 1], ky = [-1, -2, -1, 0, 0, 0, 1, 2, 1];
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            let sx = 0, sy = 0, p = 0;
+            p = g1[(y - 1) * w + (x - 1)]; sx += p * kx[0]; sy += p * ky[0];
+            p = g1[(y - 1) * w + x]; sx += p * kx[1]; sy += p * ky[1];
+            p = g1[(y - 1) * w + (x + 1)]; sx += p * kx[2]; sy += p * ky[2];
+            p = g1[y * w + (x - 1)]; sx += p * kx[3]; sy += p * ky[3];
+            p = g1[y * w + x]; sx += p * kx[4]; sy += p * ky[4];
+            p = g1[y * w + (x + 1)]; sx += p * kx[5]; sy += p * ky[5];
+            p = g1[(y + 1) * w + (x - 1)]; sx += p * kx[6]; sy += p * ky[6];
+            p = g1[(y + 1) * w + x]; sx += p * kx[7]; sy += p * ky[7];
+            p = g1[(y + 1) * w + (x + 1)]; sx += p * kx[8]; sy += p * ky[8];
+            const mag = Math.max(0, Math.min(255, Math.abs(sx) + Math.abs(sy)));
+            out[y * w + x] = mag;
+          }
+        }
+        // 回填二值：使用阈值 128
+        const img2 = ctx.getImageData(0, 0, w, h);
+        const d2 = img2.data;
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const v = out[y * w + x] >= 128 ? 255 : 0;
+            const id = (y * w + x) * 4;
+            d2[id] = d2[id + 1] = d2[id + 2] = v; d2[id + 3] = 255;
+          }
+        }
+        ctx.putImageData(img2, 0, 0);
+      }
+    }
+
+    /* 阈值/抖动二值化（与单帧共用） */
+    function thresholdBinarizeCtx(ctx, w, h, thr) {
+      const imgData = ctx.getImageData(0, 0, w, h), d = imgData.data;
+      const bits = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          const gray = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114 + 500) / 1000 | 0;
+          const on = gray >= thr ? 1 : 0;
+          bits[y * w + x] = on;
+          const v = on ? 255 : 0;
+          d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return bits;
+    }
+    function floydBinarizeCtx(ctx, w, h) {
+      const imgData = ctx.getImageData(0, 0, w, h), d = imgData.data;
+      const gray = new Float32Array(w * h), out = new Uint8Array(w * h);
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4;
+          gray[y * w + x] = (d[i] * 299 + d[i + 1] * 587 + d[i + 2] * 114) / 1000;
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const idx = y * w + x, old = gray[idx], nw = old < 128 ? 0 : 255, err = old - nw;
+          gray[idx] = nw; out[idx] = nw ? 1 : 0;
+          if (x + 1 < w) gray[idx + 1] += err * 7 / 16;
+          if (y + 1 < h) {
+            if (x > 0) gray[idx + w - 1] += err * 3 / 16;
+            gray[idx + w] += err * 5 / 16;
+            if (x + 1 < w) gray[idx + w + 1] += err * 1 / 16;
+          }
+        }
+      }
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const i = (y * w + x) * 4, v = out[y * w + x] ? 255 : 0;
+          d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255;
+        }
+      }
+      ctx.putImageData(imgData, 0, 0);
+      return out;
+    }
+
+    /* 打包为 XBM 行主序 LSB-first */
+    function packXBM(bits, w, h) {
+      const bpr = Math.ceil(w / 8);
+      const out = new Uint8Array(bpr * h);
+      for (let y = 0; y < h; y++) {
+        let byteVal = 0, bitIdx = 0, outIdx = y * bpr;
+        for (let x = 0; x < w; x++) {
+          const bit = bits[y * w + x] & 1;
+          byteVal |= (bit << bitIdx);
+          bitIdx++;
+          if (bitIdx === 8) { out[outIdx++] = byteVal; byteVal = 0; bitIdx = 0; }
+        }
+        if (bitIdx !== 0) out[outIdx] = byteVal;
+      }
+      return out;
+    }
+    function symbolize(name) {
+      let s = (name || 'MY_LOGO').replace(/[^0-9a-zA-Z_]/g, '_');
+      if (/^[0-9]/.test(s)) s = '_' + s;
+      return s;
+    }
+
+    /* ========= 单帧逻辑 ========= */
+    const fileInput = byId('file'), nameInput = byId('name');
+    const widthInput = byId('width'), heightInput = byId('height'), keepAspect = byId('keepAspect');
+    const resampleSel = byId('resample'), ditherSel = byId('dither'), thresholdRange = byId('threshold'), thVal = byId('thVal');
+    const invertChk = byId('invert'), bright = byId('bright'), contrast = byId('contrast'), gamma = byId('gamma'), lineart = byId('lineart');
+    const bgBlack = byId('bgBlack'), grid = byId('grid');
+    const genBtn = byId('gen'), dlBtn = byId('download');
+    const canvas = byId('preview'), ctx = canvas.getContext('2d', { willReadFrequently: true }), output = byId('output'), info = byId('info');
+    let srcImage = null, lastHeaderText = '';
+
+    thVal.textContent = thresholdRange.value;
+    thresholdRange.addEventListener('input', () => thVal.textContent = thresholdRange.value);
+    ditherSel.addEventListener('change', () => { thresholdRange.disabled = (ditherSel.value !== 'none'); });
+
+    fileInput.addEventListener('change', e => {
+      const f = e.target.files?.[0]; if (!f) return;
+      const url = URL.createObjectURL(f);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        srcImage = img;
+        if (!widthInput.value && !heightInput.value) {
+          widthInput.value = img.width;
+          heightInput.value = img.height;
+        }
+        info.textContent = `源图 ${img.width}x${img.height}`;
+      };
+      img.src = url;
+    });
+    function drawGridIfNeeded() {
+      if (!grid.checked) return;
+      ctx.save(); ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x++) { ctx.beginPath(); ctx.moveTo(x + 0.5, 0); ctx.lineTo(x + 0.5, canvas.height); ctx.stroke(); }
+      for (let y = 0; y < canvas.height; y++) { ctx.beginPath(); ctx.moveTo(0, y + 0.5); ctx.lineTo(canvas.width, y + 0.5); ctx.stroke(); }
+      ctx.restore();
+    }
+    function resizeToCanvas(img, w, h, keep, resample) {
+      let W = w ? parseInt(w, 10) : null, H = h ? parseInt(h, 10) : null;
+      if (W && H) { /* exact */ } else if (W && keep) { H = Math.max(1, Math.round(img.height * (W / img.width))); }
+      else if (H && keep) { W = Math.max(1, Math.round(img.width * (H / img.height))); }
+      else { W = img.width; H = img.height; }
+      canvas.width = W; canvas.height = H;
+      ctx.clearRect(0, 0, W, H);
+      ctx.imageSmoothingEnabled = (resample !== 'nearest');
+      ctx.imageSmoothingQuality = (resample !== 'nearest' ? 'high' : 'low');
+      if (bgBlack.checked) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+      ctx.drawImage(img, 0, 0, W, H);
+      return { W, H };
+    }
+    genBtn.addEventListener('click', () => {
+      if (!srcImage) { alert('请先选择图片'); return; }
+      const opt = {
+        resample: resampleSel.value, keep: keepAspect.checked,
+        thr: parseInt(thresholdRange.value, 10), dither: ditherSel.value,
+        invert: invertChk.checked, bright: parseInt(bright.value, 10),
+        contrast: parseInt(contrast.value, 10), gamma: parseInt(gamma.value, 10),
+        lineart: lineart.checked
+      };
+      const { W, H } = resizeToCanvas(srcImage, widthInput.value, heightInput.value, opt.keep, opt.resample);
+      applyBCGAndLineart(ctx, W, H, opt);
+      const bits = (opt.dither === 'floyd') ? floydBinarizeCtx(ctx, W, H) : thresholdBinarizeCtx(ctx, W, H, opt.thr);
+      if (opt.invert) {
+        for (let i = 0; i < bits.length; i++) bits[i] = bits[i] ? 0 : 1; const img = ctx.getImageData(0, 0, W, H), d = img.data;
+        for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) { const id = (y * W + x) * 4, v = bits[y * W + x] ? 255 : 0; d[id] = d[id + 1] = d[id + 2] = v; d[id + 3] = 255; } }
+        ctx.putImageData(img, 0, 0);
+      }
+      drawGridIfNeeded();
+      const packed = packXBM(bits, W, H);
+      const name = nameInput.value || 'MY_LOGO', sym = symbolize(name);
+      lastHeaderText = emitSingleHeader(sym, W, H, packed);
+      output.value = lastHeaderText;
+      dlBtn.disabled = false;
+      info.textContent = `输出 ${W}x${H}，每行 ${Math.ceil(W / 8)} 字节，共 ${packed.length} 字节`;
+    });
+    dlBtn.addEventListener('click', () => {
+      if (!lastHeaderText) return;
+      const sym = symbolize(nameInput.value || 'MY_LOGO');
+      downloadText(sym.toLowerCase() + '.h', lastHeaderText);
+    });
+    function emitSingleHeader(sym, w, h, byteData) {
+      let lines = [];
+      const guard = sym + '_H__';
+      lines.push(`#ifndef ${guard}`); lines.push(`#define ${guard}`); lines.push('');
+      lines.push('#include <stdint.h>'); lines.push('');
+      lines.push(`#define ${sym}_W ${w}`); lines.push(`#define ${sym}_H ${h}`);
+      lines.push(`static const uint8_t ${sym}_bits[] = {`);
+      let line = '  '; for (let i = 0; i < byteData.length; i++) { line += '0x' + byteData[i].toString(16).toUpperCase().padStart(2, '0'); if (i !== byteData.length - 1) line += ', '; if ((i + 1) % 12 === 0) { lines.push(line); line = '  '; } }
+      if (line.trim().length) lines.push(line);
+      lines.push('};'); lines.push(''); lines.push(`#endif /* ${guard} */`);
+      return lines.join('\n');
+    }
+    function downloadText(filename, text) {
+      const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename; a.click(); URL.revokeObjectURL(a.href);
+    }
+
+    /* ========= GIF 动图逻辑 ========= */
+    const gifFile = byId('gifFile'), gifName = byId('gifName');
+    const gifW = byId('gifW'), gifH = byId('gifH'), gifKeepAspect = byId('gifKeepAspect');
+    const gifResample = byId('gifResample'), gifThreshold = byId('gifThreshold'), gifThVal = byId('gifThVal');
+    const gifInvert = byId('gifInvert'), gifLineart = byId('gifLineart');
+    function getGifDitherValue() {
+      const sel = document.querySelector('input[name="gifDither"]:checked');
+      return sel ? sel.value : 'none';
+    }
+    const gifBright = byId('gifBright'), gifContrast = byId('gifContrast'), gifGamma = byId('gifGamma');
+    const gifBgBlack = byId('gifBgBlack'), gifGrid = byId('gifGrid');
+    /* 参数变化：仅更新当前帧参数并安排渲染，避免重置控件 */
+    function refreshSelectedFrame() { if (gifSelectedIdx >= 0) selectGifFrame(gifSelectedIdx); } // 保留但不再作为控件回调
+    ['change'].forEach(ev => {
+      gifResample.addEventListener(ev, onGifControlsChanged);
+      gifInvert.addEventListener(ev, onGifControlsChanged);
+      gifLineart.addEventListener(ev, onGifControlsChanged);
+      gifBright.addEventListener(ev, onGifControlsChanged);
+      gifContrast.addEventListener(ev, onGifControlsChanged);
+      gifGamma.addEventListener(ev, onGifControlsChanged);
+      gifBgBlack.addEventListener(ev, onGifControlsChanged);
+      gifGrid.addEventListener(ev, onGifControlsChanged);
+    });
+    gifW.addEventListener('change', onGifControlsChanged);
+    gifH.addEventListener('change', onGifControlsChanged);
+    gifKeepAspect.addEventListener('change', onGifControlsChanged);
+    const startFrame = byId('startFrame'), endFrame = byId('endFrame'), stepFrame = byId('stepFrame'), targetFPS = byId('targetFPS');
+    const gifExtractBtn = byId('gifExtract'), gifExportBtn = byId('gifExport'), gifResetFrame = byId('gifResetFrame'), gifApplyToAll = byId('gifApplyToAll');
+    const gifThumbs = byId('gifThumbs'), gifCanvas = byId('gifCanvas'), gifCtx = gifCanvas.getContext('2d', { willReadFrequently: true }), gifOutput = byId('gifOutput'), gifInfo = byId('gifInfo'), gifStats = byId('gifStats');
+
+    gifThreshold.addEventListener('change', () => { gifThVal.textContent = gifThreshold.value; onGifControlsChanged(); });
+    ['change'].forEach(ev => {
+      byId('gifDitherNone').addEventListener(ev, () => { gifThreshold.disabled = (getGifDitherValue() !== 'none'); onGifControlsChanged(); });
+      byId('gifDitherFloyd').addEventListener(ev, () => { gifThreshold.disabled = (getGifDitherValue() !== 'none'); onGifControlsChanged(); });
+    });
+
+    let gifFramesRGBA = []; // 每帧 ImageData RGBA
+    let gifDecodedSize = { w: 0, h: 0 };
+    let gifSelectedIdx = -1;
+    // 每帧独立参数存储
+    let gifFrameOpts = {};
+    function getGifControlsAsOpt() {
+      return {
+        resample: gifResample.value, keep: gifKeepAspect.checked,
+        thr: parseInt(gifThreshold.value, 10), dither: getGifDitherValue(),
+        invert: gifInvert.checked, bright: parseInt(gifBright.value, 10),
+        contrast: parseInt(gifContrast.value, 10), gamma: parseInt(gifGamma.value, 10),
+        lineart: gifLineart.checked, bgBlack: gifBgBlack.checked, grid: gifGrid.checked
+      };
+    }
+    function setGifControlsFromOpt(o) {
+      if (!o) return;
+      gifResample.value = o.resample || 'nearest';
+      gifKeepAspect.checked = !!o.keep;
+      gifThreshold.value = (o.thr != null ? o.thr : 140);
+      gifThVal.textContent = gifThreshold.value;
+      const dv = o.dither || 'none';
+      byId('gifDitherNone').checked = (dv === 'none');
+      byId('gifDitherFloyd').checked = (dv === 'floyd');
+      gifThreshold.disabled = (getGifDitherValue() !== 'none');
+      gifInvert.checked = !!o.invert;
+      gifBright.value = (o.bright != null ? o.bright : 0);
+      gifContrast.value = (o.contrast != null ? o.contrast : 0);
+      gifGamma.value = (o.gamma != null ? o.gamma : 100);
+      gifLineart.checked = !!o.lineart;
+      gifBgBlack.checked = !!o.bgBlack;
+      gifGrid.checked = !!o.grid;
+    }
+    // 参数变化仅影响当前帧
+    function onGifControlsChanged() {
+      if (gifSelectedIdx >= 0) {
+        gifFrameOpts[gifSelectedIdx] = getGifControlsAsOpt();
+        // 使用帧级节流，避免滑动时主线程被阻塞
+        scheduleRender();
+      }
+    }
+    // 绑定事件（不移除原有刷新监听，叠加存储逻辑）
+    ;['change'].forEach(ev => {
+      gifResample.addEventListener(ev, onGifControlsChanged);
+      gifInvert.addEventListener(ev, onGifControlsChanged);
+      gifLineart.addEventListener(ev, onGifControlsChanged);
+      gifBright.addEventListener(ev, onGifControlsChanged);
+      gifContrast.addEventListener(ev, onGifControlsChanged);
+      gifGamma.addEventListener(ev, onGifControlsChanged);
+      gifBgBlack.addEventListener(ev, onGifControlsChanged);
+      gifGrid.addEventListener(ev, onGifControlsChanged);
+      gifThreshold.addEventListener(ev, onGifControlsChanged);
+      byId('gifDitherNone').addEventListener(ev, onGifControlsChanged);
+      byId('gifDitherFloyd').addEventListener(ev, onGifControlsChanged);
+    });
+    gifW.addEventListener('change', onGifControlsChanged);
+    gifH.addEventListener('change', onGifControlsChanged);
+    gifKeepAspect.addEventListener('change', onGifControlsChanged);
+
+    function selectGifFrame(idx) {
+      if (idx < 0 || idx >= gifFramesRGBA.length) return;
+      gifSelectedIdx = idx;
+      // 先以该帧的专属参数刷新控件，再渲染预览
+      const stored = gifFrameOpts[idx];
+      if (stored) setGifControlsFromOpt(stored);
+      const opt = stored || getGifControlsAsOpt();
+      let outW = parseInt(gifW.value || '0', 10) || null;
+      let outH = parseInt(gifH.value || '0', 10) || null;
+      if (!outW && !outH) { outW = gifDecodedSize.w; outH = gifDecodedSize.h; }
+      if (outW && !outH && defaultOpt.keep) { outH = Math.max(1, Math.round(gifDecodedSize.h * (outW / gifDecodedSize.w))); }
+      if (outH && !outW && defaultOpt.keep) { outW = Math.max(1, Math.round(gifDecodedSize.w * (outH / gifDecodedSize.h))); }
+      if (!outW) outW = gifDecodedSize.w; if (!outH) outH = gifDecodedSize.h;
+
+      const { W, H } = processOneFrameToBits(gifFramesRGBA[idx], outW, outH, opt);
+      gifInfo.textContent = `当前帧 ${idx} 预览（${W}x${H}）`;
+      const children = gifThumbs.children;
+      for (let i = 0; i < children.length; i++) {
+        children[i].style.outline = (i === idx) ? '2px solid #90caf9' : '1px solid #ddd';
+      }
+      // 选中任意帧后，启用帧参数按钮
+      gifResetFrame.disabled = false;
+      gifApplyToAll.disabled = false;
+    }
+
+    /* 默认参数：用于“重置当前帧参数” */
+    function defaultGifOpt() {
+      return {
+        resample: 'nearest',
+        keep: gifKeepAspect.checked,
+        thr: 140,
+        dither: 'none',
+        invert: false,
+        bright: 0,
+        contrast: 0,
+        gamma: 100,
+        lineart: false,
+        bgBlack: false,
+        grid: false
+      };
+    }
+    /* 帧参数操作按钮 */
+    gifResetFrame.addEventListener('click', () => {
+      if (gifSelectedIdx < 0) return;
+      const def = defaultGifOpt();
+      gifFrameOpts[gifSelectedIdx] = def;
+      setGifControlsFromOpt(def);
+      selectGifFrame(gifSelectedIdx);
+    });
+    gifApplyToAll.addEventListener('click', () => {
+      if (gifSelectedIdx < 0) return;
+      const base = gifFrameOpts[gifSelectedIdx] || getGifControlsAsOpt();
+      for (let i = 0; i < gifFramesRGBA.length; i++) { gifFrameOpts[i] = Object.assign({}, base); }
+      selectGifFrame(gifSelectedIdx);
+      alert('已将当前帧参数应用到全部帧');
+    });
+
+    gifExtractBtn.addEventListener('click', async () => {
+      const f = gifFile.files?.[0]; if (!f) { alert('请先选择 GIF'); return; }
+      gifThumbs.innerHTML = ''; gifOutput.value = ''; gifExportBtn.disabled = true; gifFramesRGBA = []; gifResetFrame.disabled = true; gifApplyToAll.disabled = true;
+
+      const arrayBuf = await f.arrayBuffer();
+      if ('ImageDecoder' in window) { // 现代浏览器优先
+        try {
+          const dec = new ImageDecoder({ data: arrayBuf, type: f.type || 'image/gif' });
+          const full = await dec.tracks.ready; const frameCount = dec.tracks.selectedTrack?.frameCount || 0;
+          const start = Math.max(0, parseInt(startFrame.value, 10) || 0);
+          let end = parseInt(endFrame.value, 10); if (end < 0 || end >= frameCount) end = frameCount - 1;
+          const step = Math.max(1, parseInt(stepFrame.value, 10) || 1);
+          // 尺寸由首帧的 displayWidth/displayHeight 决定，避免 naturalSize 为 0 的情况
+
+          for (let i = start; i <= end; i += step) {
+            const fr = await dec.decode({ frameIndex: i });
+            const frCanvas = document.createElement('canvas');
+            frCanvas.width = fr.image.displayWidth;
+            frCanvas.height = fr.image.displayHeight;
+            const frCtx = frCanvas.getContext('2d', { willReadFrequently: true });
+            frCtx.drawImage(fr.image, 0, 0);
+            const id = frCtx.getImageData(0, 0, frCanvas.width, frCanvas.height);
+            gifFramesRGBA.push(id);
+
+            // 初始化源尺寸并绘制右侧当前帧预览
+            if (gifDecodedSize.w === 0 || gifDecodedSize.h === 0) {
+              gifDecodedSize = { w: frCanvas.width, h: frCanvas.height };
+              gifCanvas.width = gifDecodedSize.w;
+              gifCanvas.height = gifDecodedSize.h;
+              gifCtx.clearRect(0, 0, gifCanvas.width, gifCanvas.height);
+              gifCtx.imageSmoothingEnabled = true;
+              gifCtx.drawImage(frCanvas, 0, 0);
+              gifInfo.textContent = `解析到 ${gifFramesRGBA.length} 帧（源 ${gifDecodedSize.w}x${gifDecodedSize.h}）`;
+            }
+
+            // thumbs
+            const th = document.createElement('canvas');
+            th.width = Math.min(96, frCanvas.width);
+            th.height = Math.max(1, Math.round(th.width * (frCanvas.height / frCanvas.width)));
+            const tctx = th.getContext('2d', { willReadFrequently: true });
+            tctx.imageSmoothingEnabled = true;
+            tctx.drawImage(frCanvas, 0, 0, th.width, th.height);
+            th.style.cursor = 'pointer';
+            // 绑定各自独立的索引，避免都指向最后一帧
+            const idx = gifFramesRGBA.length - 1;
+            th.onclick = () => selectGifFrame(idx);
+            gifThumbs.appendChild(th);
+          }
+          gifInfo.textContent = `解析到 ${gifFramesRGBA.length} 帧（源 ${gifDecodedSize.w}x${gifDecodedSize.h}）`;
+          gifExportBtn.disabled = gifFramesRGBA.length === 0;
+          if (gifFramesRGBA.length > 0 && gifSelectedIdx === -1) {
+            selectGifFrame(0);
+          }
+
+        } catch (e) {
+
+          alert('解码失败：' + e);
+        }
+      } else {
+
+        alert('当前浏览器不支持 GIF 帧解码（ImageDecoder 不可用）。建议先用外部工具拆帧后批量处理，或使用支持的浏览器（Chrome 105+）。');
+      }
+    });
+
+    /* 将一帧 RGBA ImageData -> 处理 -> 1bit bits + 预览 */
+    function processOneFrameToBits(frameId, outW, outH, opt) {
+      // 绘入工作画布
+      gifCanvas.width = outW; gifCanvas.height = outH;
+      gifCtx.clearRect(0, 0, outW, outH);
+      gifCtx.imageSmoothingEnabled = (opt.resample !== 'nearest');
+      gifCtx.imageSmoothingQuality = (opt.resample !== 'nearest' ? 'high' : 'low');
+      if (opt.bgBlack) { gifCtx.fillStyle = '#000'; gifCtx.fillRect(0, 0, outW, outH); }
+
+      // 将RGBA帧放入临时canvas以便缩放
+      const tmp = document.createElement('canvas'); tmp.width = frameId.width; tmp.height = frameId.height;
+      const tctx = tmp.getContext('2d', { willReadFrequently: true }); tctx.putImageData(frameId, 0, 0);
+      // 宽高与保持比例
+      let W = outW, H = outH;
+      if (opt.keep && (!outW || !outH)) {
+        if (outW && !outH) { H = Math.max(1, Math.round(frameId.height * (outW / frameId.width))); }
+        else if (outH && !outW) { W = Math.max(1, Math.round(frameId.width * (outH / frameId.height))); }
+      }
+      gifCanvas.width = W; gifCanvas.height = H;
+      gifCtx.imageSmoothingEnabled = (opt.resample !== 'nearest');
+      gifCtx.drawImage(tmp, 0, 0, W, H);
+
+      // 增强/线稿
+      applyBCGAndLineart(gifCtx, W, H, { bright: opt.bright, contrast: opt.contrast, gamma: opt.gamma, lineart: opt.lineart });
+      // 二值化
+      const bits = (opt.dither === 'floyd') ? floydBinarizeCtx(gifCtx, W, H) : thresholdBinarizeCtx(gifCtx, W, H, opt.thr);
+      if (opt.invert) {
+        for (let i = 0; i < bits.length; i++) bits[i] = bits[i] ? 0 : 1;
+        const img = gifCtx.getImageData(0, 0, W, H), d = img.data;
+        for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) { const id = (y * W + x) * 4, v = bits[y * W + x] ? 255 : 0; d[id] = d[id + 1] = d[id + 2] = v; d[id + 3] = 255; } }
+        gifCtx.putImageData(img, 0, 0);
+      }
+      if (opt.grid) {
+        gifCtx.save(); gifCtx.strokeStyle = 'rgba(0,0,0,0.08)'; gifCtx.lineWidth = 1;
+        for (let x = 0; x < W; x++) { gifCtx.beginPath(); gifCtx.moveTo(x + 0.5, 0); gifCtx.lineTo(x + 0.5, H); gifCtx.stroke(); }
+        for (let y = 0; y < H; y++) { gifCtx.beginPath(); gifCtx.moveTo(0, y + 0.5); gifCtx.lineTo(W, y + 0.5); gifCtx.stroke(); }
+        gifCtx.restore();
+      }
+      return { W, H, bits };
+    }
+
+    /* 仅渲染当前选中帧（不重置控件值，避免滑条失去交互） */
+    function renderSelectedFrame() {
+      if (gifSelectedIdx < 0 || gifSelectedIdx >= gifFramesRGBA.length) return;
+      const opt = getGifControlsAsOpt();
+      let outW = parseInt(gifW.value || '0', 10) || null;
+      let outH = parseInt(gifH.value || '0', 10) || null;
+      if (!outW && !outH) { outW = gifDecodedSize.w; outH = gifDecodedSize.h; }
+      if (outW && !outH && defaultOpt.keep) { outH = Math.max(1, Math.round(gifDecodedSize.h * (outW / gifDecodedSize.w))); }
+      if (outH && !outW && defaultOpt.keep) { outW = Math.max(1, Math.round(gifDecodedSize.w * (outH / gifDecodedSize.h))); }
+      if (!outW) outW = gifDecodedSize.w; if (!outH) outH = gifDecodedSize.h;
+      const { W, H } = processOneFrameToBits(gifFramesRGBA[gifSelectedIdx], outW, outH, opt);
+      gifInfo.textContent = `当前帧 ${gifSelectedIdx} 预览（${W}x${H}）`;
+    }
+    /* 帧级节流：将多次参数变更合并为一帧渲染，避免阻塞滑条交互 */
+    let renderScheduled = false;
+    function scheduleRender() {
+      if (renderScheduled) return;
+      renderScheduled = true;
+      requestAnimationFrame(() => {
+        renderScheduled = false;
+        renderSelectedFrame();
+      });
+    }
+
+    gifExportBtn.addEventListener('click', () => {
+      if (gifFramesRGBA.length === 0) { alert('请先解析 GIF'); return; }
+      // 采集默认参数快照（无专属设置的帧将回退使用它）
+      const defaultOpt = getGifControlsAsOpt();
+      let outW = parseInt(gifW.value || '0', 10) || null;
+      let outH = parseInt(gifH.value || '0', 10) || null;
+      if (!outW && !outH) { outW = gifDecodedSize.w; outH = gifDecodedSize.h; }
+      if (outW && !outH && opt.keep) { outH = Math.max(1, Math.round(gifDecodedSize.h * (outW / gifDecodedSize.w))); }
+      if (outH && !outW && opt.keep) { outW = Math.max(1, Math.round(gifDecodedSize.w * (outH / gifDecodedSize.h))); }
+      if (!outW) outW = gifDecodedSize.w; if (!outH) outH = gifDecodedSize.h;
+
+      const bpr = Math.ceil(outW / 8);
+      const perFrameBytes = bpr * outH;
+
+      const framesBits = [];
+      for (let i = 0; i < gifFramesRGBA.length; i++) {
+        const opt = gifFrameOpts[i] || defaultOpt;
+        const { W, H, bits } = processOneFrameToBits(gifFramesRGBA[i], outW, outH, opt);
+        if (W !== outW || H !== outH) { alert('尺寸不一致，请关闭保持比例或同时指定宽高'); return; }
+        framesBits.push(packXBM(bits, W, H));
+      }
+      const totalBytes = framesBits.length * perFrameBytes;
+      const base = symbolize(gifName.value || 'MY_ANIM');
+      const header = emitMultiFramesHeaderA(base, outW, outH, bpr, perFrameBytes, framesBits, parseInt(targetFPS.value, 10) || 10);
+      gifOutput.value = header;
+      gifStats.textContent = `帧数 ${framesBits.length}，每帧 ${perFrameBytes} 字节，总计 ${totalBytes} 字节`;
+      downloadText(base.toLowerCase() + '_anim.h', header);
+    });
+
+    function emitMultiFramesHeaderA(base, W, H, BYTES_PER_ROW, FRAME_BYTES, framesBits, fps) {
+      const guard = base + '_H__';
+      let lines = [];
+      lines.push(`#ifndef ${guard}`);
+      lines.push(`#define ${guard}`);
+      lines.push('');
+      lines.push('#include <stdint.h>');
+      lines.push('');
+      lines.push(`/*`);
+      lines.push(`  Generated for u8g2_DrawXBM multi-frame animation`);
+      lines.push(`  Usage:`);
+      lines.push(`    extern const uint8_t ${base}_bits[${base}_FRAME_COUNT][${base}_FRAME_BYTES];`);
+      lines.push(`    // draw frame k: u8g2_DrawXBM(&u8g2, x, y, ${base}_W, ${base}_H, ${base}_bits[k]);`);
+      lines.push(`*/`);
+      lines.push(`#define ${base}_W ${W}`);
+      lines.push(`#define ${base}_H ${H}`);
+      lines.push(`#define ${base}_FRAME_COUNT ${framesBits.length}`);
+      lines.push(`#define ${base}_BYTES_PER_ROW ${BYTES_PER_ROW}`);
+      lines.push(`#define ${base}_FRAME_BYTES ${FRAME_BYTES}`);
+      lines.push(`#define ${base}_TARGET_FPS ${fps}`);
+      lines.push('');
+      lines.push(`static const uint8_t ${base}_bits[${base}_FRAME_COUNT][${base}_FRAME_BYTES] = {`);
+      for (let i = 0; i < framesBits.length; i++) {
+        const arr = framesBits[i];
+        lines.push(`  { /* frame ${i} */`);
+        let line = '    ';
+        for (let j = 0; j < arr.length; j++) {
+          line += '0x' + arr[j].toString(16).toUpperCase().padStart(2, '0');
+          if (j !== arr.length - 1) line += ', ';
+          if ((j + 1) % 12 === 0) { lines.push(line); line = '    '; }
+        }
+        if (line.trim().length) lines.push(line);
+        lines.push('  }' + (i === framesBits.length - 1 ? '' : ','));
+      }
+      lines.push('};');
+      lines.push('');
+      lines.push(`#endif /* ${guard} */`);
+      return lines.join('\n');
+    }
+    /* ========= 粒子背景特效 ========= */
+    (function () {
+      const canvas = document.getElementById('particle-bg');
+      const ctx = canvas.getContext('2d');
+      let width, height;
+      let particles = [];
+
+      // 配置参数
+      const CONFIG = {
+        count: 180,          // 粒子数量
+        baseRadius: 1.2,     // 基础半径
+        speed: 0.4,          // 运动速度
+        mousePush: 120,      // 鼠标排斥范围
+        mouseStrength: 0.05, // 排斥力度
+        color: '255, 255, 255' // 粒子颜色 RGB
+      };
+
+      // 鼠标位置
+      let mouse = { x: -9999, y: -9999 };
+      window.addEventListener('mousemove', e => {
+        mouse.x = e.clientX;
+        mouse.y = e.clientY;
+      });
+
+      // 粒子类
+      class Particle {
+        constructor() {
+          this.reset(true);
+        }
+
+        reset(initial = false) {
+          this.x = Math.random() * width;
+          this.y = Math.random() * height;
+          this.vx = (Math.random() - 0.5) * CONFIG.speed;
+          this.vy = (Math.random() - 0.5) * CONFIG.speed;
+          this.r = Math.random() * CONFIG.baseRadius + 0.5;
+          this.alpha = Math.random() * 0.5 + 0.1;
+          this.fade = (Math.random() * 0.01 + 0.005) * (Math.random() > 0.5 ? 1 : -1);
+        }
+
+        update() {
+          // 基础运动
+          this.x += this.vx;
+          this.y += this.vy;
+
+          // 边界检查（环绕）
+          if (this.x < 0) this.x = width;
+          if (this.x > width) this.x = 0;
+          if (this.y < 0) this.y = height;
+          if (this.y > height) this.y = 0;
+
+          // 闪烁效果
+          this.alpha += this.fade;
+          if (this.alpha > 0.8 || this.alpha < 0.1) this.fade = -this.fade;
+
+          // 鼠标交互（推开）
+          const dx = this.x - mouse.x;
+          const dy = this.y - mouse.y;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist < CONFIG.mousePush) {
+            const force = (CONFIG.mousePush - dist) / CONFIG.mousePush;
+            const angle = Math.atan2(dy, dx);
+            this.x += Math.cos(angle) * force * 5;
+            this.y += Math.sin(angle) * force * 5;
+          }
+        }
+
+        draw() {
+          ctx.beginPath();
+          ctx.arc(this.x, this.y, this.r, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(${CONFIG.color}, ${this.alpha})`;
+          ctx.shadowBlur = 8;
+          ctx.shadowColor = `rgba(${CONFIG.color}, 0.5)`;
+          ctx.fill();
+        }
+      }
+
+      function init() {
+        resize();
+        particles = [];
+        for (let i = 0; i < CONFIG.count; i++) {
+          particles.push(new Particle());
+        }
+        loop();
+      }
+
+      function resize() {
+        width = canvas.width = window.innerWidth;
+        height = canvas.height = window.innerHeight;
+      }
+
+      function loop() {
+        ctx.clearRect(0, 0, width, height);
+
+        // 绘制连接线（可选，增加科技感，这里设为非常淡）
+        // ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        // ...连接逻辑省略，保持画面干净 ...
+
+        particles.forEach(p => {
+          p.update();
+          p.draw();
+        });
+
+        requestAnimationFrame(loop);
+      }
+
+      window.addEventListener('resize', resize);
+      init();
+    })();
+  </script>
+</body>
+
+</html>
